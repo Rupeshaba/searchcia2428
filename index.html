@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LNMU CIA Marks</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:linear-gradient(135deg,#667eea,#764ba2);min-height:100vh;padding:16px;color:#1f2937}
+.wrap{max-width:1100px;margin:0 auto}
+header{text-align:center;color:#fff;padding:24px 0 16px}
+header h1{font-size:clamp(1.4rem,4vw,2.2rem)}
+header p{opacity:.85;margin-top:6px}
+.search{background:#fff;border-radius:16px;padding:16px;display:flex;gap:10px;flex-wrap:wrap;box-shadow:0 10px 30px rgba(0,0,0,.2)}
+.search input{flex:1 1 220px;padding:14px 16px;border:2px solid #e5e7eb;border-radius:12px;font-size:16px;outline:none}
+.search input:focus{border-color:#764ba2}
+.search button{flex:0 0 auto;padding:14px 26px;border:0;border-radius:12px;background:#764ba2;color:#fff;font-size:16px;font-weight:600;cursor:pointer}
+.search button:disabled{opacity:.6;cursor:wait}
+#status{color:#fff;text-align:center;margin:18px 0;min-height:24px;font-weight:500}
+.card{background:#fff;border-radius:16px;padding:20px;margin-top:18px;box-shadow:0 10px 30px rgba(0,0,0,.15)}
+.profile{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.avatar{width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#667eea,#764ba2);color:#fff;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;flex-shrink:0}
+.profile h2{font-size:1.2rem}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.chip{background:#eef2ff;color:#4338ca;border-radius:999px;padding:4px 12px;font-size:13px;font-weight:600}
+.summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:16px}
+.stat{background:linear-gradient(135deg,#f5f3ff,#eef2ff);border-radius:12px;padding:12px;text-align:center}
+.stat b{display:block;font-size:22px;color:#4338ca}
+.stat span{font-size:13px;color:#6b7280}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:12px;margin-top:16px}
+.sub{border:1px solid #e5e7eb;border-radius:14px;padding:14px;border-left:5px solid #667eea}
+.sub h3{font-size:15px;line-height:1.3}
+.sub small{color:#6b7280;display:block;margin-top:4px}
+.marks{margin-top:10px;display:flex;align-items:baseline;gap:4px}
+.marks b{font-size:24px;color:#4338ca}
+.marks span{color:#6b7280}
+.pending{color:#9ca3af;font-size:14px;margin-top:10px}
+.bar{height:6px;background:#e5e7eb;border-radius:4px;margin-top:8px;overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#667eea,#764ba2)}
+.err{background:#fee2e2;color:#991b1b;font-weight:600}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>📘 LNMU CIA Marks</h1>
+    <p>Roll number daalo aur apne marks dekho</p>
+  </header>
+
+  <form class="search" id="form">
+    <input id="roll" type="text" inputmode="numeric" placeholder="Roll number (e.g. 231011010278)" autocomplete="off" required>
+    <button id="btn" type="submit">Search</button>
+  </form>
+
+  <div id="status"></div>
+  <div id="result"></div>
+</div>
+
+<script>
+const form = document.getElementById('form');
+const rollInput = document.getElementById('roll');
+const btn = document.getElementById('btn');
+const statusEl = document.getElementById('status');
+const resultEl = document.getElementById('result');
+
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const isNum = v => v !== null && v !== '' && !isNaN(v);
+
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  const roll = rollInput.value.trim();
+  if (!roll) return;
+
+  btn.disabled = true;
+  btn.textContent = '...';
+  statusEl.textContent = 'Marks dhoond rahe hain...';
+  resultEl.innerHTML = '';
+
+  try {
+    const res = await fetch(`/api/search?roll=${encodeURIComponent(roll)}`);
+    const data = await res.json();
+
+    if (!res.ok || !data.success) {
+      statusEl.textContent = '';
+      resultEl.innerHTML = `<div class="card err">${esc(data.message || 'Kuch galat ho gaya')}</div>`;
+      return;
+    }
+    if (!data.rows.length) {
+      statusEl.textContent = '';
+      resultEl.innerHTML = `<div class="card err">Is roll number ka record nahi mila</div>`;
+      return;
+    }
+
+    statusEl.textContent = '';
+    render(data.rows);
+  } catch {
+    statusEl.textContent = '';
+    resultEl.innerHTML = `<div class="card err">Network error, dobara try karo</div>`;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Search';
+  }
+});
+
+function render(rows) {
+  const first = rows[0];
+  const name = first.cname || 'Student';
+  const initial = name.trim().charAt(0).toUpperCase();
+
+  let totalObt = 0, totalMax = 0, done = 0;
+  rows.forEach(r => {
+    if (isNum(r.obt)) { totalObt += +r.obt; totalMax += +r.ma; done++; }
+  });
+  const pct = totalMax ? ((totalObt / totalMax) * 100).toFixed(1) : '--';
+
+  const subjects = rows.map(r => {
+    const hasMarks = isNum(r.obt);
+    const width = hasMarks && +r.ma ? Math.round((+r.obt / +r.ma) * 100) : 0;
+    return `
+      <div class="sub">
+        <h3>${esc(r.SubjectName)}</h3>
+        <small>${esc(r.subcode)} • ${esc(r.markstype)} • ${esc(r.lnsbtype || '')}</small>
+        ${hasMarks
+          ? `<div class="marks"><b>${esc(r.obt)}</b><span>/ ${esc(r.ma)}</span></div>
+             <div class="bar"><i style="width:${width}%"></i></div>`
+          : `<div class="pending">⏳ Marks abhi update nahi hue</div>`}
+      </div>`;
+  }).join('');
+
+  resultEl.innerHTML = `
+    <div class="card">
+      <div class="profile">
+        <div class="avatar">${esc(initial)}</div>
+        <div>
+          <h2>${esc(name)}</h2>
+          <div class="chips">
+            <span class="chip">Roll: ${esc(first.rollno)}</span>
+            <span class="chip">Sem ${esc(first.sem)}</span>
+            <span class="chip">${esc(first.stream || '')}</span>
+            <span class="chip">${esc(first.stype || '')}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="summary">
+        <div class="stat"><b>${rows.length}</b><span>Subjects</span></div>
+        <div class="stat"><b>${done}</b><span>Marks aaye</span></div>
+        <div class="stat"><b>${totalObt}/${totalMax}</b><span>Total</span></div>
+        <div class="stat"><b>${pct}${pct === '--' ? '' : '%'}</b><span>Percentage</span></div>
+      </div>
+
+      <div class="grid">${subjects}</div>
+    </div>`;
+}
+</script>
+</body>
+</html>
